@@ -2242,6 +2242,8 @@ function fertA(fi){if(!state.items.hnojivo)return;const f=state.fields[fi];let a
 /* =================== OVLÁDÁNÍ =================== */
 const keys={};
 let yaw=0,pitch=.5,dist=11,auto=null,paused=false;
+const dirMode=()=>!!state&&state.ctrl!=='walk';
+const focusRing=new THREE.Mesh(new THREE.RingGeometry(.9,1.15,32),new THREE.MeshBasicMaterial({color:0xf5c518,transparent:true,opacity:.85,depthWrite:false}));focusRing.rotation.x=-Math.PI/2;focusRing.position.y=.07;focusRing.visible=false;scene.add(focusRing);
 const joy={id:null,x0:0,y0:0,dx:0,dy:0};
 const drag={id:null,x:0,y:0,sx:0,sy:0,t:0,moved:false};
 const joyEl=$('#joy'),joyKnob=$('#joyKnob');
@@ -2282,7 +2284,7 @@ const endPointer=e=>{
 };
 canvas.addEventListener('pointermove',e=>{if(build&&e.pointerType==='mouse'&&drag.id===null)updateGhost(e.clientX,e.clientY)});
 canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointercancel',endPointer);
-canvas.addEventListener('wheel',e=>{e.preventDefault();if(build)bdist=clamp(bdist+e.deltaY*.03,14,70);else dist=clamp(dist+e.deltaY*.01,5,26)},{passive:false});
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(build)bdist=clamp(bdist+e.deltaY*.03,14,70);else dist=clamp(dist+e.deltaY*(dirMode()?.03:.01),5,dirMode()?60:26)},{passive:false});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
@@ -2801,6 +2803,8 @@ function renderPane(force){
     const p=accounts.profiles[curPid]||{};
     h+=`<h3>Farmář</h3><label class="field" for="nameIn">Jméno<input id="nameIn" maxlength="16" value="${esc(state.name)}"></label>
       <div class="avs" role="group" aria-label="Vzhled">${AVATARS.map((e,i)=>`<button data-act="av" data-i="${i}" aria-pressed="${state.avatar===i}">${e}</button>`).join('')}</div>
+      <h3>🎮 Ovládání</h3><div class="two"><button class="btn ${state.ctrl!=='walk'?'pri':''}" data-act="ctrl" data-k="dir">🎥 Ředitel (bez postavy)</button><button class="btn ${state.ctrl==='walk'?'pri':''}" data-act="ctrl" data-k="walk">🚶 Chodit s farmářem</button></div>
+      <p class="note">${state.ctrl==='walk'?'Chodíš po ZOO jako farmář.':'Kamera létá nad ZOO. Klikni na výběh, stánek nebo zvíře a kamera tam dojede. WASD / joystick posouvá kameru, kolečko přibližuje, tažením otáčíš.'}</p>
       <p class="note">${p.pin?'Účet je chráněný PINem.':'Účet nemá PIN. Kdokoli na tomhle zařízení se může přihlásit.'}</p>
       <hr><h3>Tvůj dům</h3>`;
     h+=`<div class="row"><div class="ic">🏡</div><div><div class="t">${HOMES[state.home-1].n}</div><div class="s">Ranní bonus, když se vyspíš: +${fmt(morningBonus())} 🪙</div></div>${state.home<5?`<button class="btn pri" data-act="home" ${state.coins<HOMES[state.home].cost?'disabled':''}>${HOMES[state.home].n} · ${fmt(HOMES[state.home].cost)} 🪙</button>`:'<span class="up" style="font-weight:800">Hotovo 👑</span>'}</div>`;
@@ -2901,6 +2905,7 @@ document.addEventListener('submit',e=>{
     gateErr='';login(gateSel);
   }
 });
+function setCtrl(k){state.ctrl=k==='walk'?'walk':'dir';auto=null;if(k==='walk'){dist=Math.min(dist,14);pitch=Math.min(pitch,.6);const[nx,nz]=collide(player.x,player.z);player.x=nx;player.z=nz}else{dist=Math.max(dist,24);pitch=Math.max(pitch,.85)}lastCtxSig='';renderPane(true);dirty()}
 function login(pid,hotState){
   const p=accounts.profiles[pid];if(!p)return;
   curPid=pid;state=hotState||p.state;ensureState();state.name=state.name||p.name;
@@ -2911,6 +2916,8 @@ function login(pid,hotState){
   if(!hotState)Object.assign(player,{x:0,z:14,rot:Math.PI});
   drive=null;buildPlayer();rebuildWorld();rebuildVehicles();
   $('#gate').hidden=true;$('#hud').hidden=false;paused=false;$('#pause').hidden=true;
+  if(dirMode()&&!hotState){dist=Math.max(dist,24);pitch=Math.max(pitch,.85)}
+  if(dirMode()&&!state.stats.dirTip){state.stats.dirTip=1;setTimeout(()=>toast('🎥 Teď jsi ředitel ZOO a nechodíš za postavičku. Klikni na výběh, stánek nebo zvíře a kamera tam dojede. Kameru posouváš WASD, kolečkem přibližuješ. Chodit můžeš zase zapnout v menu Statek.',true),2500)}
   camera.position.set(player.x,8,player.z+10);canvas.focus();dirty();
 }
 function logout(){
@@ -2942,7 +2949,7 @@ document.addEventListener('click',e=>{
     case 'build':toggleBuild();break;case 'buytrain':buyTrain();break;case 'fence':buildFence(+b.dataset.i,b.dataset.k);break;case 'donate':donateA(+b.dataset.id);break;case 'bcat':build.cat=b.dataset.c;renderBuildBar();break;case 'bpick':build.k=b.dataset.k;build.del=false;ghostKey='~';renderBuildBar();break;
     case 'bdel':build.del=!build.del;ghostKey='~';renderBuildBar();break;case 'brot':bRot();break;
     case 'hire':hireStaff(b.dataset.k);break;case 'fire':fireStaff(b.dataset.k);break;case 'res':startRes(b.dataset.k);break;
-    case 'vybeh':vybehId=+b.dataset.id;openDrawer('vybeh');break;case 'ticket':sellTicket(true,true);break;case 'presun':presunId=+b.dataset.id;openDrawer('presun');break;case 'mv':moveA(+b.dataset.id,+b.dataset.i,b.dataset.k);break;case 'terr':penTerr(vybehId,b.dataset.k);break;case 'padd':penAdd(vybehId,b.dataset.k);break;case 'pdel':penDel(vybehId,+b.dataset.i);break;
+    case 'vybeh':vybehId=+b.dataset.id;openDrawer('vybeh');break;case 'ticket':sellTicket(true,true);break;case 'ctrl':setCtrl(b.dataset.k);break;case 'presun':presunId=+b.dataset.id;openDrawer('presun');break;case 'mv':moveA(+b.dataset.id,+b.dataset.i,b.dataset.k);break;case 'terr':penTerr(vybehId,b.dataset.k);break;case 'padd':penAdd(vybehId,b.dataset.k);break;case 'pdel':penDel(vybehId,+b.dataset.i);break;
     case 'boardtrain':boardTrain();break;case 'exittrain':exitTrain();break;case 'castle':castleUp();break;case 'fly':startFlight(b.dataset.k);break;
     case 'expepick':expePick(+b.dataset.i);break;case 'expethrow':expeThrow();break;case 'expehome':expeHome();break;
     case 'pbuy':pavBuy(b.dataset.k,b.dataset.s);break;case 'pfeed':pavFeed(b.dataset.k);break;case 'pcol':pavCollect(b.dataset.k);break;
@@ -3046,12 +3053,17 @@ function frame(dt){
     const dx=auto.x-player.x,dz=auto.z-player.z,d=Math.hypot(dx,dz);
     if(d<auto.stop)auto=null;else{mx=dx/d;mz=dz/d}
   }
+  if(dirMode()){const spd=(auto?34:(run?40:22)*clamp(dist/20,.6,3))*Math.hypot(mx,mz)*(sleeping?0:1);
+    if(spd>.01){const st=auto?Math.min(spd*dt,Math.max(0,Math.hypot(auto.x-player.x,auto.z-player.z)-auto.stop*.5)):spd*dt;player.x=clamp(player.x+mx*st,-130,150);player.z=clamp(player.z+mz*st,-100,100);player.rot=Math.atan2(mx,mz)}
+    player.speed=0;
+  }else{
   const spd=(run?9.5:5.5)*Math.hypot(mx,mz)*(sleeping?0:1)*(state.buffs.speed?1.5:1);
   if(spd>.01){const[nx,nz]=collide(player.x+mx*spd*dt,player.z+mz*spd*dt);player.x=nx;player.z=nz;const tr=Math.atan2(mx,mz);let dr=tr-player.rot;dr=Math.atan2(Math.sin(dr),Math.cos(dr));player.rot+=dr*Math.min(1,dt*12)}
   player.speed+=(spd-player.speed)*Math.min(1,dt*10);
-  }
+  }}
+  focusRing.visible=dirMode()&&!build&&!drive&&!ride&&!flight;if(focusRing.visible){focusRing.position.x=player.x;focusRing.position.z=player.z;focusRing.material.opacity=.55+Math.sin(time*4)*.3}
   if(pl){
-    pl.g.visible=!drive&&!build&&!(flight&&flight.ph!=='start');
+    pl.g.visible=!drive&&!build&&!(flight&&flight.ph!=='start')&&(!dirMode()||!!ride);
     pl.g.position.set(player.x,0,player.z);pl.g.rotation.y=player.rot;
     const sw=Math.sin(time*(run?13:9))*Math.min(1,player.speed/5)*.7;
     pl.legL.rotation.x=sw;pl.legR.rotation.x=-sw;pl.armL.rotation.x=-sw;pl.armR.rotation.x=sw;
