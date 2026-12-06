@@ -591,6 +591,12 @@ async function initCloud(){
     if(!state)renderGate();
   }catch(e){}
 }
+function deleteAccount(pid){const p=accounts.profiles[pid];if(!p)return;const nm=p.name;
+  delete accounts.profiles[pid];if(accounts.last===pid)accounts.last=null;delete cloudLast[pid];saveAccounts();
+  if(cloud){try{const q=cloud.col.doc(pid).delete();if(q&&q.catch)q.catch(()=>{})}catch(e){}}
+  try{if(window.claude&&window.claude.hot&&window.claude.hot.data&&window.claude.hot.data.pid===pid)window.claude.hot.data=null}catch(e){}
+  if(curPid===pid){curPid=null;logout()}
+  gateMode='login';gateSel=null;gateErr='';renderGate();toast(`🗑️ Účet ${nm} je smazaný.`,true)}
 async function cloudSave(){
   if(!cloud||!curPid||!state||cloudBusy)return;
   const p=accounts.profiles[curPid];if(!p)return;
@@ -2806,7 +2812,7 @@ function renderPane(force){
       h+=`<div class="row ${lock?'lock':''}"><div class="ic">${lock?'🔒':U.e}</div><div><div class="t">${U.n}</div><div class="s">${lock?`Od úrovně ${U.unlock}. `:''}${U.d}</div></div>${has?'<span class="up" style="font-weight:800">Máš ✔</span>':`<button class="btn pri" data-act="upg" data-k="${k}" ${lock||state.coins<U.cost?'disabled':''}>${fmt(U.cost)} 🪙</button>`}</div>`}
     const st=state.stats;
     h+=`<hr><h3>Statistiky</h3><div class="stats"><span>Den na statku</span><span>${state.day}</span><span>Návštěvníci ZOO</span><span>${fmt(st.visitors||0)}</span><span>Vstupné teď</span><span>${fmt(ticketPrice())} 🪙</span><span>Vybráno na vstupném</span><span>${fmt(st.tickets||0)} 🪙</span><span>Chycená zvířata</span><span>${fmt(st.caught||0)}</span><span>Vyléčená zvířata</span><span>${fmt(st.healed||0)}</span><span>Adopce / vypuštěná</span><span>${fmt(st.adopted||0)} / ${fmt(st.released||0)}</span><span>Vyděláno celkem</span><span>${fmt(st.earned)} 🪙</span><span>Nasbíráno výrobků</span><span>${fmt(st.collectedTotal)}</span><span>Sklizená políčka</span><span>${fmt(st.harvested)}</span><span>Najeto</span><span>${fmt(st.driven)} m</span><span>Rozhovory</span><span>${fmt(st.talked)}</span><span>Zakázky pro hospodu</span><span>${fmt(st.orders)}</span><span>Krmení</span><span>${fmt(st.fed)}×</span><span>Pohlazení</span><span>${fmt(st.pet)}×</span><span>Splněné úkoly</span><span>${fmt(st.questsDone)}</span><span>Příjem za minutu (odhad)</span><span>${fmt(incomePerSec()*60)} 🪙</span></div>
-      <hr><div class="two"><button class="btn" data-act="help">Jak se hraje</button><button class="btn" data-act="logout">Odhlásit se</button></div><div id="resetBox"><button class="btn" data-act="reset1" style="width:100%">Začít statek znovu</button></div>`;
+      <hr><div class="two"><button class="btn" data-act="help">Jak se hraje</button><button class="btn" data-act="logout">Odhlásit se</button></div><div id="resetBox"><button class="btn" data-act="reset1" style="width:100%">Začít statek znovu</button></div><div id="delBox" style="margin-top:8px"><button class="btn" data-act="del1" style="width:100%;color:#c0392b">🗑️ Smazat účet</button></div>`;
   }
   pane.innerHTML=h;
 }
@@ -2851,7 +2857,13 @@ function renderGate(){
       const sel=accounts.profiles[gateSel];
       if(sel&&sel.pin){h+=`<form id="loginForm"><label class="field" for="loginPin">PIN pro ${esc(sel.name)}<input id="loginPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 čísla"></label>
         ${gateErr?`<p class="err">${esc(gateErr)}</p>`:''}<button class="btn pri big" type="submit">Přihlásit se jako ${esc(sel.name)}</button></form>`}
+      h+=`<button class="btn" data-gate="del" style="margin-top:10px;width:100%">🗑️ Smazat účet</button>`;
     }
+  }else if(gateMode==='del'){
+    h=`<p class="note">Který účet chceš smazat? Smaže se i celá jeho ZOO a nejde to vrátit.</p><div class="profs">${list.map(p=>`<button class="prof" data-delp="${esc(p.id)}" aria-pressed="${gateSel===p.id}"><span class="pa">${AVATARS[p.avatar]||AVATARS[0]}</span><span><span class="pn">${esc(p.name)}</span><br><span class="ps">Úroveň ${p.state?p.state.level:1}${p.pin?' · 🔒':''}</span></span></button>`).join('')}</div>`;
+    const sel=accounts.profiles[gateSel];
+    if(sel)h+=`<form id="delForm"><p class="note">Smazat účet <b>${esc(sel.name)}</b>?</p>${sel.pin?`<label class="field" for="delPin">PIN pro ${esc(sel.name)}<input id="delPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 čísla"></label>`:''}${gateErr?`<p class="err">${esc(gateErr)}</p>`:''}<button class="btn pri big" type="submit" style="background:#c0392b;color:#fff">🗑️ Ano, smazat ${esc(sel.name)}</button></form>`;
+    h+=`<button class="btn" data-gate="login" style="margin-top:10px;width:100%">← Zpět</button>`;
   }else{
     h=`<form id="regForm">
       <label class="field" for="regName">Jméno farmáře<input id="regName" maxlength="16" autocomplete="off" placeholder="Tvoje jméno"></label>
@@ -2862,7 +2874,7 @@ function renderGate(){
       <button class="btn pri big" type="submit">Zaregistrovat se a hrát</button></form>`;
   }
   body.innerHTML=h;
-  const f=$('#loginPin')||(gateMode==='reg'?$('#regName'):null);if(f)setTimeout(()=>f.focus(),30);
+  const f=$('#loginPin')||$('#delPin')||(gateMode==='reg'?$('#regName'):null);if(f)setTimeout(()=>f.focus(),30);
 }
 document.addEventListener('submit',e=>{
   e.preventDefault();
@@ -2880,6 +2892,9 @@ document.addEventListener('submit',e=>{
     saveAccounts();gateErr='';login(id);
     $('#help').hidden=false;
   }
+  if(e.target.id==='delForm'){const p=accounts.profiles[gateSel];if(!p)return;
+    if(p.pin&&pinHash(($('#delPin').value||'').trim())!==p.pin){gateErr='Špatný PIN, účet jsem nesmazal.';renderGate();return}
+    deleteAccount(gateSel);return}
   if(e.target.id==='loginForm'){
     const p=accounts.profiles[gateSel];if(!p)return;
     if(p.pin){const v=($('#loginPin').value||'').trim();if(pinHash(v)!==p.pin){gateErr='Špatný PIN, zkus to znovu.';renderGate();return}}
@@ -2910,6 +2925,7 @@ function logout(){
 
 document.addEventListener('click',e=>{
   const g=e.target.closest('[data-gate]');if(g){gateMode=g.dataset.gate;gateErr='';renderGate();return}
+  const dp=e.target.closest('[data-delp]');if(dp){gateSel=dp.dataset.delp;gateErr='';renderGate();return}
   const pr=e.target.closest('[data-prof]');if(pr){gateSel=pr.dataset.prof;gateErr='';if(!accounts.profiles[gateSel].pin)login(gateSel);else renderGate();return}
   const ra=e.target.closest('[data-regav]');if(ra){regAv=+ra.dataset.regav;document.querySelectorAll('[data-regav]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.regav===regAv));return}
   const b=e.target.closest('[data-act],[data-tab],[data-open]');if(!b||b.disabled)return;
@@ -2937,7 +2953,9 @@ document.addEventListener('click',e=>{
     case 'help':$('#help').hidden=false;break;
     case 'closehelp':$('#help').hidden=true;canvas.focus();break;
     case 'reset1':$('#resetBox').innerHTML='<p class="note">Opravdu smazat celý statek a začít od začátku? Účet zůstane.</p><div class="two"><button class="btn" data-act="reset0">Ne, hrát dál</button><button class="btn pri" data-act="reset2">Ano, začít znovu</button></div>';break;
-    case 'reset0':renderPane(true);break;
+    case 'reset0':case 'del0':renderPane(true);break;
+    case 'del1':{const p=accounts.profiles[curPid]||{};$('#delBox').innerHTML=`<p class="note">Opravdu smazat účet <b>${esc(p.name||'')}</b> i celou ZOO? Tohle už nejde vrátit.</p>${p.pin?'<label class="field" for="delPin">Pro jistotu napiš PIN<input id="delPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>':''}<p class="err" id="delErr"></p><div class="two"><button class="btn" data-act="del0">Ne, nechat</button><button class="btn pri" data-act="del2" style="background:#c0392b;color:#fff">Ano, smazat účet</button></div>`;break}
+    case 'del2':{const p=accounts.profiles[curPid];if(!p)break;if(p.pin&&pinHash((($('#delPin')||{}).value||'').trim())!==p.pin){$('#delErr').textContent='Špatný PIN.';break}deleteAccount(curPid);break}
     case 'reset2':{const nm=state.name,av=state.avatar;state=newState(nm,av);ensureState();Object.assign(player,{x:0,z:14,rot:Math.PI});auto=null;drive=null;saveLocal();buildPlayer();rebuildWorld();rebuildVehicles();closeDrawer();toast('Nový začátek na statku Kopretina!',true);break}
   }
   lastCtxSig='';dirty();
